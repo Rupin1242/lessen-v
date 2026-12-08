@@ -67,7 +67,7 @@ impl Cpu {
         let funct3: u32 = (instruction >> FUNCT3_SHIFT) & FUNCT3_MASK;
         let rs1: usize = ((instruction >> RS1_SHIFT) & RS1_MASK) as usize;
 
-        // “imm12” indicates that it is the raw value of a 12-bit field.
+        // "imm12" indicates that it is the raw value of a 12-bit field.
         let imm12: u32 = (instruction >> IMM12_SHIFT) & IMM12_MASK;
         let imm: i32 = sign_extend(imm12, IMM_BITS);
 

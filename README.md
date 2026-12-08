@@ -5,6 +5,9 @@ A RISC-V emulator written in Rust.
 > **Status: early development.** The CPU core is being built up one instruction
 > group at a time. It cannot run real programs yet, and the API may change
 > without notice.
+>
+> Unknown or illegal instructions currently cause a panic instead of raising an
+> exception.
 
 ## Goals
 
@@ -18,11 +21,12 @@ A RISC-V emulator written in Rust.
 - [ ] **RV32I** base integer instruction set
   - [x] Minimal CPU model (registers, PC, memory, fetch–decode–execute loop)
   - [x] `ADDI`
-  - [ ] Remaining I-type ALU instructions (`SLTI`, `SLTIU`, `XORI`, `ORI`, `ANDI`, `SLLI`, `SRLI`, `SRAI`)
+  - [x] Remaining I-type ALU instructions (`SLTI`, `SLTIU`, `XORI`, `ORI`, `ANDI`, `SLLI`, `SRLI`, `SRAI`)
   - [ ] R-type ALU instructions (`ADD`, `SUB`, `SLL`, `SLT`, `SLTU`, `XOR`, `SRL`, `SRA`, `OR`, `AND`)
   - [ ] Loads and stores
   - [ ] Branches and jumps
   - [ ] `LUI`, `AUIPC`
+  - [ ] `FENCE`, `ECALL`, `EBREAK`
 - [ ] Loading raw binaries and ELF files
 - [ ] Passing [riscv-tests](https://github.com/riscv-software-src/riscv-tests)
 - [ ] Extensions: M, Zicsr, privileged architecture (M/S/U modes), A, C
