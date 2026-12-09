@@ -365,7 +365,6 @@ mod test {
             assert_eq!(cpu.regs[0], 0);
         }
 
-        /// Fields are extracted correctly and the immediate is sign-extended.
         #[test]
         fn decode_addi() {
             for (imm, rs1, rd) in [(3, 5, 7), (-1, 31, 31), (2047, 1, 2), (-2048, 1, 2)] {
@@ -437,12 +436,17 @@ mod test {
             }
         }
 
-        /// Uknown instruction
         #[test]
         fn decode_unknown_inst() {
             // Unknown opcode
             let inst = enc_i_type(1, 2, F3_ADDI, 1, 0);
             assert_eq!(decode(inst), Err(inst));
+
+            // Invalid IMM for SLLI
+            for (imm, funct3) in [(-2048, F3_SLLI), (32, F3_SLLI), (0x200 | 1, F3_SRLI_SRAI)] {
+                let inst = enc_i_type(imm, 2, funct3, 1, OP_IMM);
+                assert_eq!(decode(inst), Err(inst));
+            }
         }
     }
 }
