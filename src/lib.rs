@@ -25,6 +25,7 @@ const FUNCT3_ORI: u32 = 0x6;
 const FUNCT3_ANDI: u32 = 0x7;
 
 const IMM12_FUNCT7_MASK: u32 = 0xfe0;
+const IMM12_FUNCT7_SRAI: u32 = 0x400;
 const SHAMT_MASK: u32 = 0x1f;
 
 pub struct Cpu {
@@ -38,6 +39,50 @@ fn sign_extend(value: u32, bits: u32) -> i32 {
 
     let shift: u32 = 32 - bits;
     ((value << shift) as i32) >> shift
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DecodedInst {
+    Addi { rd: usize, rs1: usize, imm: i32 },
+    Slti { rd: usize, rs1: usize, imm: i32 },
+    Sltiu { rd: usize, rs1: usize, imm: i32 },
+    Xori { rd: usize, rs1: usize, imm: i32 },
+    Ori { rd: usize, rs1: usize, imm: i32 },
+    Andi { rd: usize, rs1: usize, imm: i32 },
+    Slli { rd: usize, rs1: usize, shamt: u32 },
+    Srli { rd: usize, rs1: usize, shamt: u32 },
+    Srai { rd: usize, rs1: usize, shamt: u32 },
+}
+
+fn decode(instruction: u32) -> Result<DecodedInst, u32> {
+    let opcode: u32 = (instruction >> OPCODE_SHIFT) & OPCODE_MASK;
+    let rd: usize = ((instruction >> RD_SHIFT) & RD_MASK) as usize;
+    let funct3: u32 = (instruction >> FUNCT3_SHIFT) & FUNCT3_MASK;
+    let rs1: usize = ((instruction >> RS1_SHIFT) & RS1_MASK) as usize;
+
+    // "imm12" indicates that it is the raw value of a 12-bit field.
+    let imm12: u32 = (instruction >> IMM12_SHIFT) & IMM12_MASK;
+    let imm: i32 = sign_extend(imm12, IMM_BITS);
+    let shamt: u32 = imm12 & SHAMT_MASK;
+    let imm12_funct7: u32 = imm12 & IMM12_FUNCT7_MASK;
+
+    let decoded = match (opcode, funct3) {
+        (OPCODE_IMM, FUNCT3_ADDI) => DecodedInst::Addi { rd, rs1, imm },
+        (OPCODE_IMM, FUNCT3_SLTI) => DecodedInst::Slti { rd, rs1, imm },
+        (OPCODE_IMM, FUNCT3_SLTIU) => DecodedInst::Sltiu { rd, rs1, imm },
+        (OPCODE_IMM, FUNCT3_XORI) => DecodedInst::Xori { rd, rs1, imm },
+        (OPCODE_IMM, FUNCT3_ORI) => DecodedInst::Ori { rd, rs1, imm },
+        (OPCODE_IMM, FUNCT3_ANDI) => DecodedInst::Andi { rd, rs1, imm },
+        (OPCODE_IMM, FUNCT3_SLLI) if imm12_funct7 == 0 => DecodedInst::Slli { rd, rs1, shamt },
+        (OPCODE_IMM, FUNCT3_SRXI) if imm12_funct7 == 0 => DecodedInst::Srli { rd, rs1, shamt },
+        (OPCODE_IMM, FUNCT3_SRXI) if imm12_funct7 == IMM12_FUNCT7_SRAI => {
+            DecodedInst::Srai { rd, rs1, shamt }
+        }
+
+        _ => return Err(instruction),
+    };
+
+    Ok(decoded)
 }
 
 impl Cpu {
@@ -59,68 +104,57 @@ impl Cpu {
         ])
     }
 
-    pub fn step(&mut self) {
-        let instruction = self.fetch();
-
-        let opcode: u32 = (instruction >> OPCODE_SHIFT) & OPCODE_MASK;
-        let rd: usize = ((instruction >> RD_SHIFT) & RD_MASK) as usize;
-        let funct3: u32 = (instruction >> FUNCT3_SHIFT) & FUNCT3_MASK;
-        let rs1: usize = ((instruction >> RS1_SHIFT) & RS1_MASK) as usize;
-
-        // "imm12" indicates that it is the raw value of a 12-bit field.
-        let imm12: u32 = (instruction >> IMM12_SHIFT) & IMM12_MASK;
-        let imm: i32 = sign_extend(imm12, IMM_BITS);
-
-        match (opcode, funct3) {
-            (OPCODE_IMM, FUNCT3_ADDI) => {
+    fn execute(&mut self, decoded: DecodedInst) {
+        match decoded {
+            DecodedInst::Addi { rd, rs1, imm } => {
                 self.regs[rd] = self.regs[rs1].wrapping_add(imm as u32);
             }
 
-            (OPCODE_IMM, FUNCT3_SLTI) => {
+            DecodedInst::Slti { rd, rs1, imm } => {
                 let lhs: i32 = self.regs[rs1] as i32;
                 self.regs[rd] = (lhs < imm) as u32;
             }
 
-            (OPCODE_IMM, FUNCT3_SLTIU) => {
+            DecodedInst::Sltiu { rd, rs1, imm } => {
                 let lhs: u32 = self.regs[rs1];
                 let rhs: u32 = imm as u32;
                 self.regs[rd] = (lhs < rhs) as u32;
             }
 
-            (OPCODE_IMM, FUNCT3_XORI) => {
+            DecodedInst::Xori { rd, rs1, imm } => {
                 self.regs[rd] = self.regs[rs1] ^ imm as u32;
             }
 
-            (OPCODE_IMM, FUNCT3_ORI) => {
+            DecodedInst::Ori { rd, rs1, imm } => {
                 self.regs[rd] = self.regs[rs1] | imm as u32;
             }
 
-            (OPCODE_IMM, FUNCT3_ANDI) => {
+            DecodedInst::Andi { rd, rs1, imm } => {
                 self.regs[rd] = self.regs[rs1] & imm as u32;
             }
 
-            (OPCODE_IMM, FUNCT3_SLLI) if ((imm12 & IMM12_FUNCT7_MASK) == 0) => {
-                let shamt: u32 = imm12 & SHAMT_MASK;
+            DecodedInst::Slli { rd, rs1, shamt } => {
                 self.regs[rd] = self.regs[rs1] << shamt;
             }
 
-            (OPCODE_IMM, FUNCT3_SRXI) if ((imm12 & IMM12_FUNCT7_MASK) == 0) => {
-                // SRLI
-                let shamt: u32 = imm12 & SHAMT_MASK;
+            DecodedInst::Srli { rd, rs1, shamt } => {
                 self.regs[rd] = self.regs[rs1] >> shamt;
             }
 
-            (OPCODE_IMM, FUNCT3_SRXI) if ((imm12 & IMM12_FUNCT7_MASK) == 0x400) => {
-                // SRAI
-                let shamt: u32 = imm12 & SHAMT_MASK;
+            DecodedInst::Srai { rd, rs1, shamt } => {
                 self.regs[rd] = ((self.regs[rs1] as i32) >> shamt) as u32;
             }
-
-            _ => panic!("Unknown instruction {instruction:#010x}"),
         }
+    }
 
+    pub fn step(&mut self) {
+        let instruction = self.fetch();
+        let decoded = decode(instruction)
+            .unwrap_or_else(|instruction| panic!("Unknown instruction {instruction:#010x}"));
+
+        self.execute(decoded);
         self.regs[0] = 0;
-        self.pc += 4;
+        self.pc = self.pc.wrapping_add(4);
     }
 }
 
@@ -329,6 +363,86 @@ mod test {
             cpu.mem[0..4].copy_from_slice(&inst.to_le_bytes());
             cpu.step();
             assert_eq!(cpu.regs[0], 0);
+        }
+
+        /// Fields are extracted correctly and the immediate is sign-extended.
+        #[test]
+        fn decode_addi() {
+            for (imm, rs1, rd) in [(3, 5, 7), (-1, 31, 31), (2047, 1, 2), (-2048, 1, 2)] {
+                let inst = enc_i_type(imm, rs1, F3_ADDI, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Addi { rd, rs1, imm }));
+            }
+        }
+
+        #[test]
+        fn decode_slti() {
+            for (imm, rs1, rd) in [(3, 5, 7), (-1, 31, 31), (2047, 1, 2), (-2048, 1, 2)] {
+                let inst = enc_i_type(imm, rs1, F3_SLTI, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Slti { rd, rs1, imm }));
+            }
+        }
+
+        #[test]
+        fn decode_sltiu() {
+            for (imm, rs1, rd) in [(3, 5, 7), (-1, 31, 31), (2047, 1, 2), (-2048, 1, 2)] {
+                let inst = enc_i_type(imm, rs1, F3_SLTIU, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Sltiu { rd, rs1, imm }));
+            }
+        }
+
+        #[test]
+        fn decode_xori() {
+            for (imm, rs1, rd) in [(3, 5, 7), (-1, 31, 31), (2047, 1, 2), (-2048, 1, 2)] {
+                let inst = enc_i_type(imm, rs1, F3_XORI, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Xori { rd, rs1, imm }));
+            }
+        }
+
+        #[test]
+        fn decode_ori() {
+            for (imm, rs1, rd) in [(3, 5, 7), (-1, 31, 31), (2047, 1, 2), (-2048, 1, 2)] {
+                let inst = enc_i_type(imm, rs1, F3_ORI, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Ori { rd, rs1, imm }));
+            }
+        }
+        #[test]
+        fn decode_andi() {
+            for (imm, rs1, rd) in [(3, 5, 7), (-1, 31, 31), (2047, 1, 2), (-2048, 1, 2)] {
+                let inst = enc_i_type(imm, rs1, F3_ANDI, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Andi { rd, rs1, imm }));
+            }
+        }
+
+        #[test]
+        fn decode_slli() {
+            for (shamt, rs1, rd) in [(0u32, 5, 7), (31, 31, 31)] {
+                let inst = enc_i_type(shamt as i32, rs1, F3_SLLI, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Slli { rd, rs1, shamt }));
+            }
+        }
+
+        #[test]
+        fn decode_srli() {
+            for (shamt, rs1, rd) in [(0u32, 5, 7), (31, 31, 31)] {
+                let inst = enc_i_type(shamt as i32, rs1, F3_SRLI_SRAI, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Srli { rd, rs1, shamt }));
+            }
+        }
+
+        #[test]
+        fn decode_srai() {
+            for (shamt, rs1, rd) in [(0u32, 5, 7), (31, 31, 31)] {
+                let inst = enc_i_type(SRAI_FLAG | shamt as i32, rs1, F3_SRLI_SRAI, rd, OP_IMM);
+                assert_eq!(decode(inst), Ok(DecodedInst::Srai { rd, rs1, shamt }));
+            }
+        }
+
+        /// Uknown instruction
+        #[test]
+        fn decode_unknown_inst() {
+            // Unknown opcode
+            let inst = enc_i_type(1, 2, F3_ADDI, 1, 0);
+            assert_eq!(decode(inst), Err(inst));
         }
     }
 }
