@@ -22,7 +22,7 @@ A RISC-V emulator written in Rust.
   - [x] Minimal CPU model (registers, PC, memory, fetch–decode–execute loop)
   - [x] `ADDI`
   - [x] Remaining I-type ALU instructions (`SLTI`, `SLTIU`, `XORI`, `ORI`, `ANDI`, `SLLI`, `SRLI`, `SRAI`)
-  - [ ] R-type ALU instructions (`ADD`, `SUB`, `SLL`, `SLT`, `SLTU`, `XOR`, `SRL`, `SRA`, `OR`, `AND`)
+  - [x] R-type ALU instructions (`ADD`, `SUB`, `SLL`, `SLT`, `SLTU`, `XOR`, `SRL`, `SRA`, `OR`, `AND`)
   - [ ] Loads and stores
   - [ ] Branches and jumps
   - [ ] `LUI`, `AUIPC`
