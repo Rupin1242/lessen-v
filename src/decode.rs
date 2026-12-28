@@ -15,6 +15,11 @@ pub(crate) const IMM12_MASK: u32 = 0xfff;
 pub(crate) const IMM12_SHIFT: u32 = 20;
 pub(crate) const IMM_BITS: u32 = 12;
 
+pub(crate) const IMM7_MASK: u32 = 0xfe0;
+pub(crate) const IMM7_SHIFT: u32 = 20;
+pub(crate) const IMM5_MASK: u32 = 0x1f;
+pub(crate) const IMM5_SHIFT: u32 = 7;
+
 const IMM12_FUNCT7_MASK: u32 = 0xfe0;
 const IMM12_FUNCT7_SLLI_SRLI: u32 = 0x000;
 const IMM12_FUNCT7_SRAI: u32 = 0x400;
@@ -23,7 +28,9 @@ const SHAMT_MASK: u32 = 0x1f;
 const FUNCT7_MASK: u32 = 0x7f;
 pub(crate) const FUNCT7_SHIFT: u32 = 25;
 
+// const OPCODE_LOAD: u32 = 0x03;
 const OPCODE_IMM: u32 = 0x13;
+const OPCODE_STORE: u32 = 0x23;
 const OPCODE_OP: u32 = 0x33;
 
 const FUNCT3_ADD_SUB: u32 = 0x0;
@@ -37,6 +44,16 @@ const FUNCT3_AND: u32 = 0x7;
 
 const FUNCT7_0X00: u32 = 0x00;
 const FUNCT7_0X20: u32 = 0x20;
+
+const FUNCT3_BYTE: u32 = 0x0;
+const FUNCT3_HALF: u32 = 0x1;
+const FUNCT3_WORD: u32 = 0x2;
+
+// const FUNCT3_LB: u32 = 0x0;
+// const FUNCT3_LH: u32 = 0x1;
+// const FUNCT3_LW: u32 = 0x2;
+// const FUNCT3_LBU: u32 = 0x3;
+// const FUNCT3_LHU: u32 = 0x4;
 
 pub(crate) fn sign_extend(value: u32, bits: u32) -> i32 {
     debug_assert!((1..=32).contains(&bits), "bits must be in 1..=32");
@@ -69,6 +86,10 @@ pub(crate) enum DecodedInst {
     Sra { rd: usize, rs1: usize, rs2: usize },
     Or { rd: usize, rs1: usize, rs2: usize },
     And { rd: usize, rs1: usize, rs2: usize },
+
+    Sb { rs2: usize, rs1: usize, imm: i32 },
+    Sh { rs2: usize, rs1: usize, imm: i32 },
+    Sw { rs2: usize, rs1: usize, imm: i32 },
 }
 
 pub(crate) fn decode(instruction: u32) -> Result<DecodedInst, u32> {
@@ -84,6 +105,10 @@ pub(crate) fn decode(instruction: u32) -> Result<DecodedInst, u32> {
     let imm: i32 = sign_extend(imm12, IMM_BITS);
     let shamt: u32 = imm12 & SHAMT_MASK;
     let imm12_funct7: u32 = imm12 & IMM12_FUNCT7_MASK;
+
+    let imm7: u32 = (instruction >> IMM7_SHIFT) & IMM7_MASK;
+    let imm5: u32 = (instruction >> IMM5_SHIFT) & IMM5_MASK;
+    let imm_s: i32 = sign_extend(imm7 | imm5, IMM_BITS);
 
     let decoded = match opcode {
         OPCODE_IMM => match funct3 {
@@ -116,6 +141,25 @@ pub(crate) fn decode(instruction: u32) -> Result<DecodedInst, u32> {
             (FUNCT3_SRL_SRA, FUNCT7_0X20) => DecodedInst::Sra { rd, rs1, rs2 },
             (FUNCT3_OR, FUNCT7_0X00) => DecodedInst::Or { rd, rs1, rs2 },
             (FUNCT3_AND, FUNCT7_0X00) => DecodedInst::And { rd, rs1, rs2 },
+
+            _ => return Err(instruction),
+        },
+        OPCODE_STORE => match funct3 {
+            FUNCT3_BYTE => DecodedInst::Sb {
+                rs2,
+                rs1,
+                imm: imm_s,
+            },
+            FUNCT3_HALF => DecodedInst::Sh {
+                rs2,
+                rs1,
+                imm: imm_s,
+            },
+            FUNCT3_WORD => DecodedInst::Sw {
+                rs2,
+                rs1,
+                imm: imm_s,
+            },
 
             _ => return Err(instruction),
         },
